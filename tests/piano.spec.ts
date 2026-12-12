@@ -291,7 +291,7 @@ test.describe("mobile", () => {
   });
 
   for (const fallback of [false, true]) {
-    test(`fullscreen piano rotates and exits (fallback=${fallback})`, async ({ page }) => {
+    test(`fullscreen piano stays vertical after rotation (fallback=${fallback})`, async ({ page }) => {
       if (fallback) await page.addInitScript(() => {
         Object.defineProperty(Element.prototype, "requestFullscreen", { value: undefined });
       });
@@ -302,9 +302,13 @@ test.describe("mobile", () => {
         await page.setViewportSize({ width, height });
         await expect.poll(() => page.locator(".immersive").evaluate(el =>
           [el.scrollWidth, el.scrollHeight])).toEqual([width, height]);
-        const box = (await page.locator(".piano-keyboard").boundingBox())!;
-        expect(box.height).toBeGreaterThan(height - (width >= 660 ? 105 : 150));
-        await expect(page.getByRole("slider", { name: "건반 좌우 이동" })).toBeInViewport();
+        const low = (await key(page, 60).boundingBox())!;
+        const high = (await key(page, 62).boundingBox())!;
+        expect(high.y).toBeLessThan(low.y);
+        expect(high.x).toBeCloseTo(low.x);
+        expect(low.height).toBeGreaterThanOrEqual(50);
+        await expect(page.getByRole("slider", { name: "건반 상하 이동" })).toBeInViewport();
+        await expect(page.getByRole("button", { name: "전체화면 종료" })).toBeInViewport();
       }
       await page.getByRole("button", { name: "전체화면 종료" }).tap();
       await expect(page.locator(".intro")).toBeVisible();

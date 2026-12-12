@@ -132,9 +132,26 @@ export default function App() {
   };
   useEffect(() => {
     if (!immersive) return;
+    const viewport = keyboardViewport.current!;
+    const previousOffset = viewport.scrollLeft;
+    const middle = viewport.querySelector<HTMLElement>(".middle-c");
+    if (middle)
+      viewport.scrollLeft = middle.offsetLeft + (middle.offsetWidth - viewport.clientWidth) / 2;
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (direction: "portrait") => Promise<void>;
+    };
+    let locked = false;
+    let active = true;
     const sync = () => {
       if (document.fullscreenElement !== studio.current) setImmersive(false);
+      else if (orientation?.lock && !locked) {
+        void orientation.lock("portrait").then(() => {
+          if (active) locked = true;
+          else orientation.unlock();
+        }).catch(() => { /* The keyboard stays vertical through CSS. */ });
+      }
     };
+    if (document.fullscreenElement === studio.current) sync();
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !document.fullscreenElement)
         setImmersive(false);
@@ -143,6 +160,9 @@ export default function App() {
     document.addEventListener("keydown", escape);
     return () => {
       document.removeEventListener("fullscreenchange", sync);
+      active = false;
+      viewport.scrollLeft = previousOffset;
+      if (locked) orientation.unlock();
       document.removeEventListener("keydown", escape);
     };
   }, [immersive]);
@@ -609,6 +629,7 @@ export default function App() {
         )}
 
         <section ref={studio} className={immersive ? "studio-section immersive" : "studio-section"} aria-label="온라인 피아노">
+          <div className="play-surface">
           {mode === "free" && (
             <button className="screen-toggle" onClick={toggleScreen}>
               {immersive ? <Minimize size={17} /> : <Maximize size={17} />}
@@ -861,7 +882,7 @@ export default function App() {
             <input
               ref={positionSlider}
               type="range"
-              aria-label="건반 좌우 이동"
+              aria-label={immersive ? "건반 상하 이동" : "건반 좌우 이동"}
               onChange={(event) => {
                 if (keyboardViewport.current)
                   keyboardViewport.current.scrollLeft = event.currentTarget.valueAsNumber;
@@ -873,6 +894,7 @@ export default function App() {
             >
               <ArrowRight size={20} />
             </button>
+          </div>
           </div>
         </section>
 
