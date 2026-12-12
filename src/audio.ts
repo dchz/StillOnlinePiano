@@ -1,6 +1,6 @@
 import { Performance } from "./music";
 
-type Voice = { source: AudioBufferSourceNode | OscillatorNode; gain: GainNode };
+type Voice = { source: AudioBufferSourceNode | OscillatorNode; gain: GainNode; started: number };
 export type SampleState = "loading" | "ready" | "fallback" | "unsupported";
 const SAMPLE_NOTES = [21, ...Array.from({ length: 29 }, (_, i) => 24 + i * 3)];
 const SAMPLE_NAMES = [
@@ -168,7 +168,7 @@ export class PianoAudio {
     source.connect(gain);
     gain.connect(this.output);
     gain.connect(this.wet!);
-    const voice = { source, gain };
+    const voice = { source, gain, started: now };
     this.voices.set(id, voice);
     source.onended = () => {
       source.disconnect();
@@ -184,14 +184,14 @@ export class PianoAudio {
     const voice = this.voices.get(id);
     if (!voice || !this.context) return;
     this.voices.delete(id);
-    const now = this.context.currentTime;
+    // A quick tap can end while the mobile audio clock is still suspended.
+    // Preserve the attack before fading, including on browsers without hold.
+    const now = Math.max(this.context.currentTime, voice.started + 0.06);
     if (typeof voice.gain.gain.cancelAndHoldAtTime === "function") {
       voice.gain.gain.cancelAndHoldAtTime(now);
     } else {
       // Firefox versions without cancelAndHoldAtTime still need a clean release.
-      const level = voice.gain.gain.value;
       voice.gain.gain.cancelScheduledValues(now);
-      voice.gain.gain.setValueAtTime(level, now);
     }
     voice.gain.gain.setTargetAtTime(0, now, 0.07);
     voice.source.stop(now + 0.4);

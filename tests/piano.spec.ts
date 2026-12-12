@@ -263,6 +263,33 @@ test.describe("mobile", () => {
     hasTouch: true,
   });
 
+  test("a short first tap sounds even when audio unlocks only on touchend", async ({ page }) => {
+    await page.addInitScript(() => {
+      const create = AudioContext.prototype.createDynamicsCompressor;
+      AudioContext.prototype.createDynamicsCompressor = function () {
+        const compressor = create.call(this);
+        const meter = this.createAnalyser();
+        compressor.connect(meter);
+        (window as any).meter = meter;
+        void this.suspend();
+        const resume = this.resume.bind(this);
+        let allowed = false;
+        window.addEventListener("touchend", () => { allowed = true; }, true);
+        this.resume = () => allowed ? resume() : new Promise<void>(() => {});
+        return compressor;
+      };
+    });
+    await ready(page);
+    const box = (await key(page, 60).boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 30);
+    await expect.poll(() => page.evaluate(() => {
+      const meter: AnalyserNode = (window as any).meter;
+      const data = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(data);
+      return Math.max(...data.map(Math.abs));
+    }), { intervals: [10, 20, 30] }).toBeGreaterThan(0.005);
+  });
+
   test("fits the screen and plays two simultaneous touches", async ({
     page,
     context,
@@ -297,6 +324,21 @@ test.describe("mobile", () => {
     expect(await scrollPosition()).toBeLessThan(initialScroll);
     await page.getByRole("button", { name: "높은 건반 보기" }).click();
     expect(await scrollPosition()).toBe(initialScroll);
+    const slider = page.getByRole("slider", { name: "건반 좌우 이동" });
+    const bar = (await slider.boundingBox())!;
+    const y = bar.y + bar.height / 2;
+    await page.touchscreen.tap(bar.x + 5, y);
+    await expect.poll(scrollPosition).toBe(0);
+    for (const [type, x] of [
+      ["touchStart", bar.x + 24],
+      ["touchMove", bar.x + bar.width - 2],
+      ["touchEnd", 0],
+    ] as const) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: x ? [{ x, y }] : [],
+      });
+    }
+    await expect.poll(scrollPosition).toBeGreaterThan(initialScroll);
     await page.screenshot({
       path: "/tmp/still-piano-mobile.png",
       fullPage: true,

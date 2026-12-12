@@ -113,6 +113,7 @@ export default function App() {
   const [audioMessage, setAudioMessage] = useState("");
   const guide = useRef<HTMLDialogElement>(null);
   const keyboardViewport = useRef<HTMLDivElement>(null);
+  const positionSlider = useRef<HTMLInputElement>(null);
   const midi = useRef<MIDIAccess | null>(null);
   const attachedInputs = useRef<Map<string, MIDIInput>>(new Map());
   const pointers = useRef(new Map<number, number>());
@@ -189,6 +190,23 @@ export default function App() {
         0,
         (viewport.scrollWidth - viewport.clientWidth) * 0.42,
       );
+    const slider = positionSlider.current;
+    if (!viewport || !slider) return;
+    const sync = () => {
+      const limit = viewport.scrollWidth - viewport.clientWidth;
+      slider.max = String(limit);
+      slider.value = String(viewport.scrollLeft);
+      slider.parentElement!.hidden = limit <= 0;
+    };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(viewport);
+    observer.observe(viewport.querySelector(".piano-keyboard")!);
+    viewport.addEventListener("scroll", sync);
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener("scroll", sync);
+    };
   }, []);
 
   const playNote = useCallback(
@@ -707,6 +725,8 @@ export default function App() {
                         : undefined
                     }
                     onPointerDown={pointerDown}
+                    onTouchStart={() => void audio.current?.unlock()}
+                    onTouchEnd={() => void audio.current?.unlock()}
                     onPointerMove={pointerMove}
                     onPointerUp={pointerUp}
                     onPointerCancel={pointerUp}
@@ -798,14 +818,22 @@ export default function App() {
               aria-label="낮은 건반 보기"
               onClick={() => keyboardViewport.current?.scrollBy({ left: -180 })}
             >
-              <ArrowLeft size={13} />
+              <ArrowLeft size={20} />
             </button>
-            <span>좌우 버튼으로 건반을 이동할 수 있어요</span>
+            <input
+              ref={positionSlider}
+              type="range"
+              aria-label="건반 좌우 이동"
+              onChange={(event) => {
+                if (keyboardViewport.current)
+                  keyboardViewport.current.scrollLeft = event.currentTarget.valueAsNumber;
+              }}
+            />
             <button
               aria-label="높은 건반 보기"
               onClick={() => keyboardViewport.current?.scrollBy({ left: 180 })}
             >
-              <ArrowRight size={13} />
+              <ArrowRight size={20} />
             </button>
           </div>
         </section>
