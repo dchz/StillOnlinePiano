@@ -16,6 +16,8 @@ import {
   CircleHelp,
   Keyboard,
   LoaderCircle,
+  Maximize,
+  Minimize,
   MousePointer2,
   Piano,
   PlugZap,
@@ -114,6 +116,36 @@ export default function App() {
   const guide = useRef<HTMLDialogElement>(null);
   const keyboardViewport = useRef<HTMLDivElement>(null);
   const positionSlider = useRef<HTMLInputElement>(null);
+  const studio = useRef<HTMLElement>(null);
+  const [immersive, setImmersive] = useState(false);
+  const toggleScreen = () => {
+    const panel = studio.current;
+    if (!panel) return;
+    if (immersive) {
+      setImmersive(false);
+      if (document.fullscreenElement === panel) void document.exitFullscreen();
+      return;
+    }
+    setImmersive(true);
+    // Keep the viewport layout on phones without element fullscreen support.
+    void panel.requestFullscreen?.().catch(() => {});
+  };
+  useEffect(() => {
+    if (!immersive) return;
+    const sync = () => {
+      if (document.fullscreenElement !== studio.current) setImmersive(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.fullscreenElement)
+        setImmersive(false);
+    };
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [immersive]);
   const midi = useRef<MIDIAccess | null>(null);
   const attachedInputs = useRef<Map<string, MIDIInput>>(new Map());
   const pointers = useRef(new Map<number, number>());
@@ -576,7 +608,13 @@ export default function App() {
           />
         )}
 
-        <section className="studio-section" aria-label="온라인 피아노">
+        <section ref={studio} className={immersive ? "studio-section immersive" : "studio-section"} aria-label="온라인 피아노">
+          {mode === "free" && (
+            <button className="screen-toggle" onClick={toggleScreen}>
+              {immersive ? <Minimize size={17} /> : <Maximize size={17} />}
+              {immersive ? "전체화면 종료" : "전체화면"}
+            </button>
+          )}
           {sampleState !== "ready" && (
             <div className="studio-caption">
               <div

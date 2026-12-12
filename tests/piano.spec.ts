@@ -290,6 +290,27 @@ test.describe("mobile", () => {
     }), { intervals: [10, 20, 30] }).toBeGreaterThan(0.005);
   });
 
+  for (const fallback of [false, true]) {
+    test(`fullscreen piano rotates and exits (fallback=${fallback})`, async ({ page }) => {
+      if (fallback) await page.addInitScript(() => {
+        Object.defineProperty(Element.prototype, "requestFullscreen", { value: undefined });
+      });
+      await ready(page);
+      await page.getByRole("button", { name: "전체화면" }).tap();
+      await expect(page.locator(".intro")).toBeHidden();
+      for (const [width, height] of [[390, 844], [844, 390], [320, 568], [667, 375]]) {
+        await page.setViewportSize({ width, height });
+        await expect.poll(() => page.locator(".immersive").evaluate(el =>
+          [el.scrollWidth, el.scrollHeight])).toEqual([width, height]);
+        const box = (await page.locator(".piano-keyboard").boundingBox())!;
+        expect(box.height).toBeGreaterThan(height - (width >= 660 ? 105 : 150));
+        await expect(page.getByRole("slider", { name: "건반 좌우 이동" })).toBeInViewport();
+      }
+      await page.getByRole("button", { name: "전체화면 종료" }).tap();
+      await expect(page.locator(".intro")).toBeVisible();
+    });
+  }
+
   test("fits the screen and plays two simultaneous touches", async ({
     page,
     context,
